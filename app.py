@@ -6,13 +6,14 @@ from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
+import xgboost as xgb
+from sklearn.neural_network import MLPClassifier
 
-# 1. Page Configuration
-st.set_page_config(page_title="Cardio-Risk AI", layout="centered")
-st.title("🫀 Cardiovascular Risk Diagnostic System")
-st.markdown("Professional-grade AI clinical decision support tool.")
+# 1. Page Config
+st.set_page_config(page_title="Cardio-Risk AI", layout="wide")
+st.title("🫀 Professional Cardiovascular Risk Diagnostic System")
 
-# 2. Optimized Pipeline Loading (Cached for Efficiency)
+# 2. Optimized Pipeline (Cached for Efficiency)
 @st.cache_resource
 def get_trained_model():
     dataset = pd.read_csv("heart.csv").drop(columns=['id', 'dataset'], errors='ignore')
@@ -20,26 +21,28 @@ def get_trained_model():
     X = dataset.drop(columns=['num', 'target'])
     y = dataset['target']
     
+    num_cols = ['age', 'trestbps', 'chol', 'thalch', 'oldpeak', 'ca']
+    cat_cols = ['sex', 'cp', 'fbs', 'restecg', 'exang', 'slope', 'thal']
+    
     preprocessor = ColumnTransformer([
-        ('num', Pipeline([('imp', SimpleImputer(strategy='median')), ('scl', StandardScaler())]), 
-         ['age', 'trestbps', 'chol', 'thalch', 'oldpeak', 'ca']),
-        ('cat', Pipeline([('imp', SimpleImputer(strategy='most_frequent')), ('ohe', OneHotEncoder(handle_unknown='ignore'))]), 
-         ['sex', 'cp', 'fbs', 'restecg', 'exang', 'slope', 'thal'])
+        ('num', Pipeline([('imp', SimpleImputer(strategy='median')), ('scl', StandardScaler())]), num_cols),
+        ('cat', Pipeline([('imp', SimpleImputer(strategy='most_frequent')), ('ohe', OneHotEncoder(handle_unknown='ignore'))]), cat_cols)
     ])
     
-    model = Pipeline([('pre', preprocessor), ('clf', RandomForestClassifier(n_jobs=-1))])
+    # Using Random Forest as the high-accuracy ensemble champion
+    model = Pipeline([('pre', preprocessor), ('clf', RandomForestClassifier(n_estimators=150, n_jobs=-1))])
     model.fit(X, y)
     return model, X.columns
 
 model, features = get_trained_model()
 
-# 3. Professional UI Input Fields
+# 3. Sidebar Inputs (Professional UI)
 st.sidebar.header("Patient Vitals")
 age = st.sidebar.number_input("Age", 20, 100, 50)
 sex = st.sidebar.selectbox("Sex", ["Male", "Female"])
 cp = st.sidebar.selectbox("Chest Pain Type", ["typical angina", "atypical angina", "non-anginal", "asymptomatic"])
-trestbps = st.sidebar.number_input("Resting Blood Pressure", 80, 250, 120)
-chol = st.sidebar.number_input("Cholesterol", 100, 600, 200)
+trestbps = st.sidebar.number_input("Resting BP (mm Hg)", 80, 250, 120)
+chol = st.sidebar.number_input("Cholesterol (mg/dl)", 100, 600, 200)
 fbs = st.sidebar.selectbox("FBS > 120", ["TRUE", "FALSE"])
 restecg = st.sidebar.selectbox("ECG", ["normal", "lv hypertrophy", "st-t abnormality"])
 thalch = st.sidebar.number_input("Max Heart Rate", 60, 220, 150)
@@ -56,7 +59,7 @@ if st.button("Generate Diagnostic Report"):
     
     prob = model.predict_proba(input_data)[0][1] * 100
     
-    # Visual Output
+    # Clinical Logic Output
     st.metric("Risk Probability", f"{prob:.1f}%")
     
     if prob > 70:
@@ -64,4 +67,4 @@ if st.button("Generate Diagnostic Report"):
     elif prob > 40:
         st.warning("⚠️ WARNING: ELEVATED RISK. Schedule a medical checkup soon.")
     else:
-        st.success("✅ STATUS: LOW RISK. Maintain healthy lifestyle; no immediate consultation required.")
+        st.success("✅ STATUS: LOW RISK. No immediate consultation required.")
